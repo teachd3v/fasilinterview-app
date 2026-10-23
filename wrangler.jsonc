@@ -3,6 +3,7 @@
   "name": "fasilinterview-app",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-19",
+  "routes": [{ "pattern": "fasilinterview.hrteach.site", "custom_domain": true }],
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
