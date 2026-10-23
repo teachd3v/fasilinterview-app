@@ -1,7 +1,13 @@
-import { pgTable, serial, text, integer, real, boolean, timestamp, json } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { sqliteTable, integer, text, real, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-export const candidates = pgTable("candidates", {
-  id: serial("id").primaryKey(),
+const createdAt = () =>
+  integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`);
+
+export const candidates = sqliteTable("candidates", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
   candidateName: text("candidate_name").notNull(),
   jenisKelamin: text("jenis_kelamin"),
   posisiLamaran: text("posisi_lamaran"),
@@ -11,31 +17,35 @@ export const candidates = pgTable("candidates", {
   ipk: text("ipk"),
   lamaStudi: text("lama_studi"),
   tautanBerkas: text("tautan_berkas"),
-  photoUrl: text("photo_url"),
+  photoUrl: text("photo_url"), // URL ke /api/photos/:id (objek disimpan di R2)
   status: text("status"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: createdAt(),
 });
 
-export const interviews = pgTable("interviews", {
-  id: serial("id").primaryKey(),
-  candidateId: integer("candidate_id")
-    .references(() => candidates.id)
-    .notNull(),
-  interviewerName: text("interviewer_name").notNull(),
-  totalScore: real("total_score").notNull(),
-  category: text("category").notNull(),
-  hasRedFlag: boolean("has_red_flag").notNull(),
-  aspectResults: json("aspect_results"), // Storing aspect summary snapshot
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+export const interviews = sqliteTable(
+  "interviews",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    candidateId: integer("candidate_id")
+      .references(() => candidates.id, { onDelete: "cascade" })
+      .notNull(),
+    interviewerName: text("interviewer_name").notNull(),
+    totalScore: real("total_score").notNull(),
+    category: text("category").notNull(),
+    hasRedFlag: integer("has_red_flag", { mode: "boolean" }).notNull(),
+    aspectResults: text("aspect_results", { mode: "json" }), // Storing aspect summary snapshot
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("interviews_candidate_interviewer_uq").on(t.candidateId, t.interviewerName)],
+);
 
-export const interviewScores = pgTable("interview_scores", {
-  id: serial("id").primaryKey(),
+export const interviewScores = sqliteTable("interview_scores", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
   interviewId: integer("interview_id")
-    .references(() => interviews.id)
+    .references(() => interviews.id, { onDelete: "cascade" })
     .notNull(),
   indicatorId: text("indicator_id").notNull(),
   score: integer("score").notNull(),
   note: text("note"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: createdAt(),
 });

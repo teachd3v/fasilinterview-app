@@ -24,3 +24,10 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.wrangler
