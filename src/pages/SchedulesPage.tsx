@@ -181,20 +181,12 @@ export function SchedulesPage() {
           <form onSubmit={save}>
             <DialogHeader>
               <DialogTitle>{editing === 'new' ? 'Buat Jadwal' : 'Edit Jadwal'}</DialogTitle>
-              <DialogDescription>Interviewer di jadwal ini akan menilai semua kandidat yang dipilih.</DialogDescription>
+              <DialogDescription>Pilih waktu, interviewer, dan kandidat. Jadwal baru otomatis berstatus Terjadwal.</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5"><Label htmlFor="s-title">Judul (opsional)</Label><Input id="s-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
-                <div className="space-y-1.5"><Label htmlFor="s-when">Tanggal & jam</Label><Input id="s-when" type="datetime-local" required value={form.scheduledAt} onChange={(e) => setForm({ ...form, scheduledAt: e.target.value })} /></div>
-                <div className="space-y-1.5"><Label htmlFor="s-loc">Lokasi / tautan meeting</Label><Input id="s-loc" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} /></div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="s-status">Status</Label>
-                  <select id="s-status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Status })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm">
-                    {(Object.keys(STATUS_LABEL) as Status[]).map((st) => <option key={st} value={st}>{STATUS_LABEL[st]}</option>)}
-                  </select>
-                </div>
-                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="s-notes">Catatan</Label><Input id="s-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+              <div className="space-y-1.5 sm:max-w-xs">
+                <Label htmlFor="s-when">Tanggal & jam</Label>
+                <Input id="s-when" type="datetime-local" required value={form.scheduledAt} onChange={(e) => setForm({ ...form, scheduledAt: e.target.value })} />
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4">
@@ -245,7 +237,7 @@ export function SchedulesPage() {
           <DialogHeader>
             <DialogTitle>Hapus jadwal?</DialogTitle>
             <DialogDescription>
-              Interviewer di jadwal ini tidak lagi bisa menilai kandidatnya lewat jadwal ini. Hasil penilaian yang sudah masuk tidak terhapus. Untuk sekadar membatalkan, ubah status menjadi Dibatalkan.
+              Interviewer di jadwal ini tidak lagi bisa menilai kandidatnya lewat jadwal ini. Hasil penilaian yang sudah masuk tidak terhapus.
             </DialogDescription>
           </DialogHeader>
           {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
