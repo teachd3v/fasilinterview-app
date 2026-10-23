@@ -30,9 +30,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   fetchMe: async () => {
     try {
       const res = await fetch('/api/auth/me')
-      if (!res.ok) return set({ status: 'anon', user: null })
-      const json = await res.json()
-      set({ status: 'authed', user: json.user })
+      const json = res.ok ? await res.json() : null
+      set(json?.user ? { status: 'authed', user: json.user } : { status: 'anon', user: null })
     } catch {
       set({ status: 'anon', user: null })
     }

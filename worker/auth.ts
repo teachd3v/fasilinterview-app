@@ -77,8 +77,13 @@ const ALLOWED_WHILE_MUST_CHANGE = new Set(['/api/auth/me', '/api/auth/change-pas
 export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (PUBLIC_PATHS.has(c.req.path)) return next();
 
+  // /me dipanggil frontend saat halaman dibuka untuk mengecek sesi. Belum login bukan error,
+  // jadi dijawab 200 + user null agar console browser tidak penuh 401.
+  const unauthorized = () =>
+    c.req.path === '/api/auth/me' ? c.json({ success: true, user: null }) : c.json({ error: 'Unauthorized' }, 401);
+
   const token = getCookie(c, SESSION_COOKIE);
-  if (!token) return c.json({ error: 'Unauthorized' }, 401);
+  if (!token) return unauthorized();
 
   const id = await sessionIdFor(token);
   const [row] = await drizzle(c.env.DB)
@@ -97,7 +102,7 @@ export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
 
   if (!row) {
     deleteCookie(c, SESSION_COOKIE, { path: '/' });
-    return c.json({ error: 'Unauthorized' }, 401);
+    return unauthorized();
   }
 
   if (row.mustChangePassword && !ALLOWED_WHILE_MUST_CHANGE.has(c.req.path)) {
