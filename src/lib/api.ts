@@ -12,3 +12,14 @@ export function installAuthFetch() {
     return res
   }
 }
+
+// Helper JSON kecil untuk halaman kelola data: mengembalikan { ok, json } tanpa melempar error.
+export async function api(url: string, method = 'GET', body?: unknown) {
+  const res = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  const json = await res.json().catch(() => ({}))
+  return { ok: res.ok, json }
+}

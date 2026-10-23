@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { api } from '@/lib/api'
 import { ROLE_LABEL, useAuthStore, type Role } from '@/store/useAuthStore'
 
 type ManagedUser = {
@@ -20,22 +21,16 @@ type ManagedUser = {
 
 const ROLES: Role[] = ['super_admin', 'admin', 'interviewer']
 
-async function call(url: string, method: string, body?: unknown) {
-  const res = await fetch(url, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const json = await res.json().catch(() => ({}))
-  return { ok: res.ok, json }
-}
+type InterviewerOption = { id: number; name: string; email: string | null; hasAccount: boolean }
+const EMPTY_FORM = { role: 'interviewer' as Role, interviewerId: '' as number | '', name: '', email: '', password: '' }
 
 export function UsersPage() {
   const me = useAuthStore((s) => s.user)
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '', role: 'interviewer' as Role, password: '' })
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [interviewers, setInterviewers] = useState<InterviewerOption[]>([])
   const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null)
   const [resetPassword, setResetPassword] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null)
@@ -43,8 +38,10 @@ export function UsersPage() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const { ok, json } = await call('/api/users', 'GET')
+    const { ok, json } = await api('/api/users', 'GET')
     if (ok) setUsers(json.data)
+    const iv = await api('/api/interviewers')
+    if (iv.ok) setInterviewers(iv.json.data)
     setIsLoading(false)
   }, [])
 
@@ -63,7 +60,7 @@ export function UsersPage() {
   }
 
   const patch = (u: ManagedUser, changes: Partial<Pick<ManagedUser, 'role' | 'isActive'>>) =>
-    run(() => call(`/api/users/${u.id}`, 'PATCH', changes))
+    run(() => api(`/api/users/${u.id}`, 'PATCH', changes))
 
   return (
     <div className="min-h-screen p-4 md:p-8">
@@ -73,7 +70,7 @@ export function UsersPage() {
             <h1 className="text-3xl font-bold text-slate-800 tracking-tight">Kelola Akun</h1>
             <p className="text-slate-500 mt-1">Atur akun dan peran pengguna sistem wawancara.</p>
           </div>
-          <Button onClick={() => { setForm({ name: '', email: '', role: 'interviewer', password: '' }); setError(null); setShowCreate(true) }} className="rounded-full">
+          <Button onClick={() => { setForm(EMPTY_FORM); setError(null); setShowCreate(true) }} className="rounded-full">
             <UserPlus className="w-4 h-4 mr-2" /> Tambah Akun
           </Button>
         </div>
@@ -150,24 +147,70 @@ export function UsersPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              run(() => call('/api/users', 'POST', form), () => setShowCreate(false))
+              run(
+                () =>
+                  api(
+                    '/api/users',
+                    'POST',
+                    form.role === 'interviewer'
+                      ? { role: form.role, interviewerId: form.interviewerId, email: form.email || undefined, password: form.password }
+                      : { role: form.role, name: form.name, email: form.email, password: form.password },
+                  ),
+                () => setShowCreate(false),
+              )
             }}
           >
             <DialogHeader>
               <DialogTitle>Tambah Akun</DialogTitle>
               <DialogDescription>
-                Untuk interviewer, nama harus sama persis dengan nama yang dipakai pada penilaian sebelumnya. Pengguna wajib mengganti password saat login pertama.
+                Untuk interviewer, nama dan email diambil dari Data Interviewer. Pengguna wajib mengganti password saat login pertama.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-3 py-4">
-              <div className="space-y-1.5"><Label htmlFor="n">Nama lengkap</Label><Input id="n" required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-              <div className="space-y-1.5"><Label htmlFor="e">Email</Label><Input id="e" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
               <div className="space-y-1.5">
                 <Label htmlFor="r">Peran</Label>
-                <select id="r" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm">
+                <select id="r" value={form.role} onChange={(e) => setForm({ ...EMPTY_FORM, role: e.target.value as Role, password: form.password })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm">
                   {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                 </select>
               </div>
+              {form.role === 'interviewer' ? (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="iv">Nama lengkap</Label>
+                    <select
+                      id="iv"
+                      required
+                      value={form.interviewerId}
+                      onChange={(e) => {
+                        const picked = interviewers.find((i) => i.id === Number(e.target.value))
+                        setForm({ ...form, interviewerId: picked ? picked.id : '', email: picked?.email ?? '' })
+                      }}
+                      className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm"
+                    >
+                      <option value="">Pilih interviewer…</option>
+                      {interviewers.filter((i) => !i.hasAccount).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                    </select>
+                    {interviewers.filter((i) => !i.hasAccount).length === 0 && (
+                      <p className="text-xs text-slate-500">Semua interviewer sudah punya akun. Tambahkan interviewer baru di menu Data Interviewer.</p>
+                    )}
+                  </div>
+                  {(() => {
+                    const picked = interviewers.find((i) => i.id === form.interviewerId)
+                    return (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="e">Email</Label>
+                        <Input id="e" type="email" required value={form.email} readOnly={!!picked?.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={picked?.email ? 'bg-slate-100' : ''} />
+                        {picked && !picked.email && <p className="text-xs text-amber-600">Email belum ada di data interviewer; isi di sini dan akan disimpan ke data interviewer.</p>}
+                      </div>
+                    )
+                  })()}
+                </>
+              ) : (
+                <>
+                  <div className="space-y-1.5"><Label htmlFor="n">Nama lengkap</Label><Input id="n" required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+                  <div className="space-y-1.5"><Label htmlFor="e2">Email</Label><Input id="e2" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+                </>
+              )}
               <div className="space-y-1.5"><Label htmlFor="p">Password sementara (min. 8 karakter)</Label><Input id="p" type="text" autoComplete="off" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
               {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
             </div>
@@ -184,7 +227,7 @@ export function UsersPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              run(() => call(`/api/users/${resetTarget!.id}/reset-password`, 'POST', { password: resetPassword }), () => setResetTarget(null))
+              run(() => api(`/api/users/${resetTarget!.id}/reset-password`, 'POST', { password: resetPassword }), () => setResetTarget(null))
             }}
           >
             <DialogHeader>
@@ -214,7 +257,7 @@ export function UsersPage() {
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteTarget(null)}>Batal</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => run(() => call(`/api/users/${deleteTarget!.id}`, 'DELETE'), () => setDeleteTarget(null))}>Hapus</Button>
+            <Button variant="destructive" disabled={busy} onClick={() => run(() => api(`/api/users/${deleteTarget!.id}`, 'DELETE'), () => setDeleteTarget(null))}>Hapus</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

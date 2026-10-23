@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
-import Papa from 'papaparse'
 import { useInterviewStore } from '../store/useInterviewStore'
 import { useAuthStore } from '../store/useAuthStore'
 
@@ -12,9 +11,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Briefcase, User, UserCircle } from 'lucide-react'
-
-// Import CSV as raw string
-import candidatesCsvString from '../../data_kandidat_fasil.csv?raw'
 
 const formSchema = z.object({
   interviewerName: z.string().min(2, "Data Interviewer wajib dipilih"),
@@ -34,40 +30,23 @@ export function OnboardingScreen() {
   const { setCandidateData } = useInterviewStore()
   const user = useAuthStore((s) => s.user)
   
+  // Kandidat yang dijadwalkan untuk interviewer ini (dari menu Jadwal)
   const [candidatesList, setCandidatesList] = useState<any[]>([])
-  const [evaluatedData, setEvaluatedData] = useState<any[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    // Parse CSV on mount
-    Papa.parse(candidatesCsvString, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (results) => {
-        // Clean up headers (remove extra spaces)
-        const cleanedData = results.data.map((row: any) => {
-          const cleanedRow: any = {};
-          for (let key in row) {
-            cleanedRow[key.trim()] = row[key];
-          }
-          return cleanedRow;
-        });
-        setCandidatesList(cleanedData);
-      }
-    });
-
-    // Fetch evaluated candidates to check interview counts
-    const fetchEvaluated = async () => {
+    const fetchAssignments = async () => {
       try {
-        const response = await fetch('/api/candidate-progress')
+        const response = await fetch('/api/my-assignments')
         const json = await response.json()
-        if (json.success) {
-          setEvaluatedData(json.data)
-        }
+        if (json.success) setCandidatesList(json.data)
       } catch (error) {
-        console.error('Failed to fetch evaluated candidates', error)
+        console.error('Failed to fetch assignments', error)
+      } finally {
+        setIsLoading(false)
       }
     }
-    fetchEvaluated()
+    fetchAssignments()
   }, [])
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -89,26 +68,21 @@ export function OnboardingScreen() {
   // Watch candidate name to auto-fill details
   const selectedCandidateName = form.watch("candidateName");
 
-  const getInterviewCount = (name: string) => {
-    const cand = evaluatedData.find(c => c.candidateName === name);
-    return cand ? cand.interviewCount : 0;
-  }
-
-  const isFullyEvaluated = selectedCandidateName ? getInterviewCount(selectedCandidateName) >= 2 : false;
-  const evaluatedByMe = evaluatedData.some(c => c.candidateName === selectedCandidateName && c.evaluatedByMe);
+  const selectedAssignment = candidatesList.find(c => c.candidateName === selectedCandidateName);
+  const evaluatedByMe = !!selectedAssignment?.evaluatedByMe;
 
   useEffect(() => {
     if (selectedCandidateName && candidatesList.length > 0) {
-      const found = candidatesList.find(c => c["Nama"] === selectedCandidateName);
+      const found = candidatesList.find(c => c.candidateName === selectedCandidateName);
       if (found) {
-        form.setValue("jenisKelamin", found["Jenis Kelamin"] || "");
-        form.setValue("posisiLamaran", found["Posisi Lamaran"] || "");
-        form.setValue("wilayahPendaftaran", found["Wilayah Pendaftaran"] || "");
-        form.setValue("kampus", found["Kampus"] || "");
-        form.setValue("prodi", found["Prodi"] || "");
-        form.setValue("ipk", found["IPK"] || "");
-        form.setValue("lamaStudi", found["Lama Studi"] || "");
-        form.setValue("tautanBerkas", found["Tautan Berkas GDrive"] || "");
+        form.setValue("jenisKelamin", found.jenisKelamin || "");
+        form.setValue("posisiLamaran", found.posisiLamaran || "");
+        form.setValue("wilayahPendaftaran", found.wilayahPendaftaran || "");
+        form.setValue("kampus", found.kampus || "");
+        form.setValue("prodi", found.prodi || "");
+        form.setValue("ipk", found.ipk || "");
+        form.setValue("lamaStudi", found.lamaStudi || "");
+        form.setValue("tautanBerkas", found.tautanBerkas || "");
       }
     }
   }, [selectedCandidateName, candidatesList, form]);
@@ -176,31 +150,25 @@ export function OnboardingScreen() {
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {candidatesList.map((c, i) => {
-                                const count = getInterviewCount(c["Nama"]);
-                                const displayCount = count > 2 ? 2 : count;
-                                let badgeText = "";
-                                if (displayCount === 1) {
-                                  badgeText = " (1 Interview)";
-                                } else if (displayCount === 2) {
-                                  badgeText = " ✓ (2 Interview)";
-                                }
-                                return (
-                                  <SelectItem key={i} value={c["Nama"]}>
-                                    {c["Nama"]}{badgeText}
-                                  </SelectItem>
-                                )
-                              })}
+                              {candidatesList.map((c) => (
+                                <SelectItem key={c.id} value={c.candidateName}>
+                                  {c.candidateName}{c.evaluatedByMe ? " ✓ (sudah Anda nilai)" : ""}
+                                </SelectItem>
+                              ))}
+                              {!isLoading && candidatesList.length === 0 && (
+                                <p className="px-3 py-2 text-sm text-slate-500">Belum ada kandidat yang dijadwalkan untuk Anda.</p>
+                              )}
                             </SelectContent>
                           </Select>
-                          {evaluatedByMe && !isFullyEvaluated && (
-                            <p className="text-xs font-semibold text-amber-600 mt-2">
-                              Anda sudah menilai kandidat ini. Perubahan nilai dilakukan oleh admin di Dashboard.
+                          {selectedAssignment && (
+                            <p className="text-xs text-slate-500 mt-2">
+                              Jadwal: {new Date(selectedAssignment.scheduledAt).toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
+                              {selectedAssignment.location ? ` · ${selectedAssignment.location}` : ''}
                             </p>
                           )}
-                          {isFullyEvaluated && (
-                            <p className="text-xs font-semibold text-red-500 mt-2">
-                              Kandidat ini sudah dievaluasi oleh 2 interviewer.
+                          {evaluatedByMe && (
+                            <p className="text-xs font-semibold text-amber-600 mt-2">
+                              Anda sudah menilai kandidat ini. Perubahan nilai dilakukan oleh admin di Dashboard.
                             </p>
                           )}
                           <FormMessage className="text-xs" />
@@ -259,8 +227,8 @@ export function OnboardingScreen() {
               </div>
             </CardContent>
             <CardFooter className="bg-white/30 p-6 rounded-b-xl border-t border-white/60 flex justify-end">
-              <Button type="submit" size="lg" disabled={isFullyEvaluated || evaluatedByMe} className="w-full sm:w-auto px-10 shadow-sm hover:shadow-md transition-all font-medium rounded-full">
-                {isFullyEvaluated ? "Kandidat Selesai Dievaluasi" : evaluatedByMe ? "Sudah Anda Nilai" : "Mulai Evaluasi"}
+              <Button type="submit" size="lg" disabled={!selectedCandidateName || evaluatedByMe} className="w-full sm:w-auto px-10 shadow-sm hover:shadow-md transition-all font-medium rounded-full">
+                {evaluatedByMe ? "Sudah Anda Nilai" : "Mulai Evaluasi"}
               </Button>
             </CardFooter>
           </form>

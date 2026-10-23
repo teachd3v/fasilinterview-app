@@ -44,7 +44,7 @@ authRoutes.post('/login', async (c) => {
 
   return c.json({
     success: true,
-    user: { id: user.id, email: user.email, name: user.name, role: user.role, mustChangePassword: user.mustChangePassword },
+    user: { id: user.id, email: user.email, name: user.name, role: user.role, interviewerId: user.interviewerId, mustChangePassword: user.mustChangePassword },
   });
 });
 

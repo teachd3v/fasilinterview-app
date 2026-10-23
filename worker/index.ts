@@ -2,9 +2,13 @@ import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
 import { eq, desc } from 'drizzle-orm';
 import { candidates, interviews, interviewScores } from '../src/db/schema';
+import { isUniqueViolation } from './errors';
 import { authenticate, requireRole, sameOrigin, type AppEnv } from './auth';
 import { authRoutes } from './routes-auth';
 import { userRoutes } from './routes-users';
+import { interviewerRoutes } from './routes-interviewers';
+import { candidateManageRoutes } from './routes-candidates';
+import { scheduleRoutes, assignmentRoutes } from './routes-schedules';
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
@@ -20,14 +24,16 @@ app.onError((err, c) => {
 app.use('/api/*', sameOrigin, authenticate);
 app.route('/api/auth', authRoutes);
 app.route('/api/users', userRoutes);
+app.route('/api/interviewers', interviewerRoutes);
+app.route('/api/manage/candidates', candidateManageRoutes);
+app.route('/api/schedules', scheduleRoutes);
+app.route('/api/my-assignments', assignmentRoutes);
 
 // Ubah query builder Drizzle menjadi prepared statement agar bisa digabung dalam D1 batch (atomik).
 const prep = (d1: D1Database, q: { toSQL(): { sql: string; params: unknown[] } }) => {
   const { sql, params } = q.toSQL();
   return d1.prepare(sql).bind(...params);
 };
-
-const isUniqueViolation = (e: unknown) => String((e as Error)?.message ?? e).includes('UNIQUE constraint failed');
 
 function scoreStatements(
   d1: D1Database,
@@ -100,19 +106,6 @@ app.get('/api/candidates', requireRole(...STAFF), async (c) => {
   return c.json({ success: true, data: evaluated });
 });
 
-// Jumlah interview per kandidat: dipakai form interviewer untuk menandai kandidat yang sudah dinilai 2 orang.
-app.get('/api/candidate-progress', async (c) => {
-  const db = drizzle(c.env.DB);
-  const all = await db.select({ candidateId: interviews.candidateId, interviewerName: interviews.interviewerName }).from(interviews);
-  const names = await db.select({ id: candidates.id, candidateName: candidates.candidateName }).from(candidates);
-  const me = c.get('user').name;
-  const data = names.map((n) => {
-    const rows = all.filter((i) => i.candidateId === n.id);
-    return { candidateName: n.candidateName, interviewCount: rows.length, evaluatedByMe: rows.some((r) => r.interviewerName === me) };
-  });
-  return c.json({ success: true, data });
-});
-
 app.get('/api/candidate-details', async (c) => {
   const interviewId = parseInt(c.req.query('id') ?? '');
   if (!interviewId) return c.json({ error: 'Missing id param' }, 400);
@@ -175,31 +168,10 @@ app.post('/api/evaluate', async (c) => {
   }
   const interviewerName = existingInterview ? existingInterview.interviewerName : user.name;
 
-  // Upsert kandidat berdasarkan nama (data kandidat bersumber dari CSV).
-  // Data kandidat yang sudah ada hanya boleh diubah oleh admin, bukan lewat form interviewer.
-  const candidateFields = {
-    jenisKelamin: candidate.jenisKelamin,
-    posisiLamaran: candidate.posisiLamaran,
-    wilayahPendaftaran: candidate.wilayahPendaftaran,
-    kampus: candidate.kampus,
-    prodi: candidate.prodi,
-    ipk: candidate.ipk,
-    lamaStudi: candidate.lamaStudi,
-    tautanBerkas: candidate.tautanBerkas,
-  };
-
-  let candId: number;
-  const [existing] = await db.select().from(candidates).where(eq(candidates.candidateName, candidate.candidateName)).limit(1);
-  if (existing) {
-    candId = existing.id;
-    if (isStaff) await db.update(candidates).set(candidateFields).where(eq(candidates.id, candId));
-  } else {
-    const [created] = await db
-      .insert(candidates)
-      .values({ candidateName: candidate.candidateName, ...candidateFields })
-      .returning({ id: candidates.id });
-    candId = created.id;
-  }
+  // Data kandidat dikelola lewat menu Kandidat; evaluasi hanya merujuk kandidat yang sudah ada.
+  const [existing] = await db.select({ id: candidates.id }).from(candidates).where(eq(candidates.candidateName, candidate.candidateName)).limit(1);
+  if (!existing) return c.json({ error: 'Not found', details: 'Kandidat tidak ditemukan di data kandidat.' }, 404);
+  const candId = existing.id;
 
   const interviewFields = { totalScore: finalScore, category, hasRedFlag, aspectResults };
 
@@ -214,11 +186,19 @@ app.post('/api/evaluate', async (c) => {
     return c.json({ success: true, message: 'Evaluation saved successfully', interviewId: existingInterview.id });
   }
 
+  // Interviewer hanya boleh menilai kandidat yang dijadwalkan untuknya.
   // Interviewer yang sama tidak boleh menilai kandidat yang sama dua kali (dijaga unique index).
-  // Satu kandidat dinilai maksimal 2 interviewer.
-  const [{ n }] = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE candidate_id = ?').bind(candId).all<{ n: number }>().then((r) => r.results);
-  if (n >= 2) {
-    return c.json({ error: 'Conflict', details: 'Kandidat ini sudah dievaluasi oleh 2 interviewer.' }, 409);
+  const assigned = await c.env.DB
+    .prepare(
+      `SELECT 1 FROM schedule_interviewers si
+       JOIN interview_schedules s ON s.id = si.schedule_id AND s.status != 'cancelled'
+       JOIN schedule_candidates sc ON sc.schedule_id = s.id
+       WHERE si.interviewer_id = ? AND sc.candidate_id = ? LIMIT 1`,
+    )
+    .bind(user.interviewerId, candId)
+    .first();
+  if (!assigned) {
+    return c.json({ error: 'Forbidden', details: 'Kandidat ini tidak dijadwalkan untuk Anda.' }, 403);
   }
 
   try {

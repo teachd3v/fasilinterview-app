@@ -1,12 +1,14 @@
 import { sql } from "drizzle-orm";
-import { sqliteTable, integer, text, real, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, integer, text, real, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
 
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch() * 1000)`);
 
-export const candidates = sqliteTable("candidates", {
+export const candidates = sqliteTable(
+  "candidates",
+  {
   id: integer("id").primaryKey({ autoIncrement: true }),
   candidateName: text("candidate_name").notNull(),
   jenisKelamin: text("jenis_kelamin"),
@@ -20,7 +22,9 @@ export const candidates = sqliteTable("candidates", {
   photoUrl: text("photo_url"), // URL ke /api/photos/:id (objek disimpan di R2)
   status: text("status"),
   createdAt: createdAt(),
-});
+  },
+  (t) => [uniqueIndex("candidates_name_uq").on(t.candidateName)],
+);
 
 export const interviews = sqliteTable(
   "interviews",
@@ -53,11 +57,22 @@ export const interviewScores = sqliteTable("interview_scores", {
 export const ROLES = ["super_admin", "admin", "interviewer"] as const;
 export type Role = (typeof ROLES)[number];
 
+// Data master interviewer. Akun login (users) untuk peran interviewer dibuat dengan memilih salah satu dari sini.
+export const interviewers = sqliteTable("interviewers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  email: text("email").unique(),
+  createdAt: createdAt(),
+});
+
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   role: text("role", { enum: ROLES }).notNull(),
+  interviewerId: integer("interviewer_id")
+    .references(() => interviewers.id)
+    .unique(),
   passwordHash: text("password_hash").notNull(),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   mustChangePassword: integer("must_change_password", { mode: "boolean" }).notNull().default(false),
@@ -74,3 +89,43 @@ export const sessions = sqliteTable("sessions", {
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   createdAt: createdAt(),
 });
+
+export const SCHEDULE_STATUSES = ["scheduled", "done", "cancelled"] as const;
+export type ScheduleStatus = (typeof SCHEDULE_STATUSES)[number];
+
+// Satu jadwal = satu sesi wawancara. Semua interviewer di jadwal mewawancarai semua kandidat di jadwal itu.
+export const interviewSchedules = sqliteTable("interview_schedules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title"),
+  scheduledAt: integer("scheduled_at", { mode: "timestamp_ms" }).notNull(),
+  location: text("location"),
+  notes: text("notes"),
+  status: text("status", { enum: SCHEDULE_STATUSES }).notNull().default("scheduled"),
+  createdAt: createdAt(),
+});
+
+export const scheduleCandidates = sqliteTable(
+  "schedule_candidates",
+  {
+    scheduleId: integer("schedule_id")
+      .references(() => interviewSchedules.id, { onDelete: "cascade" })
+      .notNull(),
+    candidateId: integer("candidate_id")
+      .references(() => candidates.id, { onDelete: "cascade" })
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scheduleId, t.candidateId] })],
+);
+
+export const scheduleInterviewers = sqliteTable(
+  "schedule_interviewers",
+  {
+    scheduleId: integer("schedule_id")
+      .references(() => interviewSchedules.id, { onDelete: "cascade" })
+      .notNull(),
+    interviewerId: integer("interviewer_id")
+      .references(() => interviewers.id)
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scheduleId, t.interviewerId] })],
+);

@@ -9,6 +9,9 @@ import { CandidateDetail } from './pages/CandidateDetail'
 import { LoginPage } from './pages/LoginPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { UsersPage } from './pages/UsersPage'
+import { CandidatesPage } from './pages/CandidatesPage'
+import { InterviewersPage } from './pages/InterviewersPage'
+import { SchedulesPage } from './pages/SchedulesPage'
 import { Button } from '@/components/ui/button'
 import { ROLE_LABEL, useAuthStore, type Role } from './store/useAuthStore'
 
@@ -25,10 +28,17 @@ function AppBar() {
   return (
     <header className="sticky top-0 z-40 bg-white/70 backdrop-blur-md border-b border-white/80">
       <div className="max-w-7xl mx-auto px-4 h-12 flex items-center justify-between gap-4 text-sm">
-        <nav className="flex items-center gap-4 font-medium text-slate-600">
+        <nav className="flex items-center gap-4 font-medium text-slate-600 overflow-x-auto">
           {!isStaff && <Link to="/" className="hover:text-primary">Form Wawancara</Link>}
           {isStaff && <Link to="/admin" className="hover:text-primary">Dashboard</Link>}
-          {user.role === 'super_admin' && <Link to="/admin/users" className="hover:text-primary">Kelola Akun</Link>}
+          {isStaff && <Link to="/admin/schedules" className="hover:text-primary">Jadwal</Link>}
+          {user.role === 'super_admin' && (
+            <>
+              <Link to="/admin/candidates" className="hover:text-primary">Kandidat</Link>
+              <Link to="/admin/interviewers" className="hover:text-primary">Interviewer</Link>
+              <Link to="/admin/users" className="hover:text-primary">Akun</Link>
+            </>
+          )}
         </nav>
         <div className="flex items-center gap-3">
           <span className="text-slate-600 hidden sm:inline">
@@ -90,10 +100,13 @@ function App() {
         <Route element={<RequireAuth roles={['admin', 'super_admin']} />}>
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/detail/:id" element={<CandidateDetail />} />
+          <Route path="/admin/schedules" element={<SchedulesPage />} />
         </Route>
 
         <Route element={<RequireAuth roles={['super_admin']} />}>
           <Route path="/admin/users" element={<UsersPage />} />
+          <Route path="/admin/candidates" element={<CandidatesPage />} />
+          <Route path="/admin/interviewers" element={<InterviewersPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -15,6 +15,7 @@ export type SessionUser = {
   email: string;
   name: string;
   role: Role;
+  interviewerId: number | null;
   mustChangePassword: boolean;
 };
 
@@ -86,6 +87,7 @@ export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
       email: users.email,
       name: users.name,
       role: users.role,
+      interviewerId: users.interviewerId,
       mustChangePassword: users.mustChangePassword,
     })
     .from(sessions)
