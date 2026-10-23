@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import Papa from 'papaparse'
 import { useInterviewStore } from '../store/useInterviewStore'
+import { useAuthStore } from '../store/useAuthStore'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
@@ -28,16 +29,10 @@ const formSchema = z.object({
   tautanBerkas: z.string()
 })
 
-const INTERVIEWERS = [
-  "Bayu Candra Winata",
-  "Dwi Nurfitriani",
-  "Akbar Alghifary",
-  "Rista Damayanti"
-];
-
 export function OnboardingScreen() {
   const navigate = useNavigate()
   const { setCandidateData } = useInterviewStore()
+  const user = useAuthStore((s) => s.user)
   
   const [candidatesList, setCandidatesList] = useState<any[]>([])
   const [evaluatedData, setEvaluatedData] = useState<any[]>([])
@@ -63,7 +58,7 @@ export function OnboardingScreen() {
     // Fetch evaluated candidates to check interview counts
     const fetchEvaluated = async () => {
       try {
-        const response = await fetch('/api/candidates')
+        const response = await fetch('/api/candidate-progress')
         const json = await response.json()
         if (json.success) {
           setEvaluatedData(json.data)
@@ -78,7 +73,7 @@ export function OnboardingScreen() {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema) as any,
     defaultValues: {
-      interviewerName: "",
+      interviewerName: user?.name ?? "",
       candidateName: "",
       jenisKelamin: "",
       posisiLamaran: "",
@@ -96,10 +91,11 @@ export function OnboardingScreen() {
 
   const getInterviewCount = (name: string) => {
     const cand = evaluatedData.find(c => c.candidateName === name);
-    return cand ? cand.interviews.length : 0;
+    return cand ? cand.interviewCount : 0;
   }
 
   const isFullyEvaluated = selectedCandidateName ? getInterviewCount(selectedCandidateName) >= 2 : false;
+  const evaluatedByMe = evaluatedData.some(c => c.candidateName === selectedCandidateName && c.evaluatedByMe);
 
   useEffect(() => {
     if (selectedCandidateName && candidatesList.length > 0) {
@@ -138,7 +134,7 @@ export function OnboardingScreen() {
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight">Form Wawancara Fasilitator</CardTitle>
           <CardDescription className="text-slate-600">
-            Pilih nama Anda dan nama kandidat yang akan diwawancarai.
+            Pilih kandidat yang akan Anda wawancarai.
           </CardDescription>
         </CardHeader>
 
@@ -154,28 +150,12 @@ export function OnboardingScreen() {
                       <UserCircle className="w-4 h-4 text-primary/70" />
                       <h3 className="text-sm font-semibold text-slate-700">Data Interviewer</h3>
                     </div>
-                    <FormField
-                      control={form.control as any}
-                      name="interviewerName"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="text-xs">Nama Interviewer</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value}>
-                            <FormControl>
-                              <SelectTrigger className="h-10 text-sm bg-white/50 focus:bg-white transition-colors">
-                                <SelectValue placeholder="Pilih nama Anda" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {INTERVIEWERS.map(name => (
-                                <SelectItem key={name} value={name}>{name}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage className="text-xs" />
-                        </FormItem>
-                      )}
-                    />
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium">Nama Interviewer</p>
+                      <div className="h-10 flex items-center px-3 rounded-md border border-slate-200 bg-white/50 text-sm font-medium text-slate-800">
+                        {user?.name}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="space-y-4">
@@ -213,6 +193,11 @@ export function OnboardingScreen() {
                               })}
                             </SelectContent>
                           </Select>
+                          {evaluatedByMe && !isFullyEvaluated && (
+                            <p className="text-xs font-semibold text-amber-600 mt-2">
+                              Anda sudah menilai kandidat ini. Perubahan nilai dilakukan oleh admin di Dashboard.
+                            </p>
+                          )}
                           {isFullyEvaluated && (
                             <p className="text-xs font-semibold text-red-500 mt-2">
                               Kandidat ini sudah dievaluasi oleh 2 interviewer.
@@ -274,8 +259,8 @@ export function OnboardingScreen() {
               </div>
             </CardContent>
             <CardFooter className="bg-white/30 p-6 rounded-b-xl border-t border-white/60 flex justify-end">
-              <Button type="submit" size="lg" disabled={isFullyEvaluated} className="w-full sm:w-auto px-10 shadow-sm hover:shadow-md transition-all font-medium rounded-full">
-                {isFullyEvaluated ? "Kandidat Selesai Dievaluasi" : "Mulai Evaluasi"}
+              <Button type="submit" size="lg" disabled={isFullyEvaluated || evaluatedByMe} className="w-full sm:w-auto px-10 shadow-sm hover:shadow-md transition-all font-medium rounded-full">
+                {isFullyEvaluated ? "Kandidat Selesai Dievaluasi" : evaluatedByMe ? "Sudah Anda Nilai" : "Mulai Evaluasi"}
               </Button>
             </CardFooter>
           </form>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useInterviewStore } from '../store/useInterviewStore'
+import { useAuthStore } from '../store/useAuthStore'
 import {
   Table,
   TableBody,
@@ -36,6 +37,7 @@ type CandidateResult = {
 }
 
 export function AdminDashboard() {
+  const canDelete = useAuthStore((s) => s.user?.role === 'super_admin')
   const [data, setData] = useState<CandidateResult[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [candidateToDelete, setCandidateToDelete] = useState<number | null>(null)
@@ -356,13 +358,15 @@ export function AdminDashboard() {
                           <ImageIcon className="w-3 h-3 mr-1" /> {candidate.photoUrl ? 'Ganti Foto' : 'Upload Foto'}
                         </Button>
 
-                        <button 
-                          onClick={() => setCandidateToDelete(candidate.id)}
-                          className="text-red-600 text-sm font-semibold hover:text-red-700 transition-colors bg-white/50 px-3 py-1.5 rounded-md border border-red-200 shadow-sm"
-                          title="Hapus Data"
-                        >
-                          Hapus
-                        </button>
+                        {canDelete && (
+                          <button 
+                            onClick={() => setCandidateToDelete(candidate.id)}
+                            className="text-red-600 text-sm font-semibold hover:text-red-700 transition-colors bg-white/50 px-3 py-1.5 rounded-md border border-red-200 shadow-sm"
+                            title="Hapus Data"
+                          >
+                            Hapus
+                          </button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
