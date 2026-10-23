@@ -29,7 +29,7 @@ export function LoginPage() {
       <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-emerald-400/20 rounded-full blur-3xl opacity-50 pointer-events-none" />
 
       <Card className="w-full max-w-sm bg-white/60 backdrop-blur-xl border border-white/80 shadow-[0_8px_30px_rgb(0,0,0,0.08)] relative z-10">
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} className="flex flex-col gap-6">
           <CardHeader className="text-center">
             <div className="flex items-center justify-center gap-2 text-primary mb-2">
               <div className="p-2 bg-primary/10 rounded-lg">

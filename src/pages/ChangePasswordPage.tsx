@@ -39,7 +39,7 @@ export function ChangePasswordPage() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
       <Card className="w-full max-w-sm bg-white/60 backdrop-blur-xl border border-white/80 shadow-lg">
-        <form onSubmit={onSubmit}>
+        <form onSubmit={onSubmit} className="flex flex-col gap-6">
           <CardHeader className="text-center">
             <div className="mx-auto p-2 bg-primary/10 rounded-lg w-fit text-primary mb-2"><KeyRound className="w-6 h-6" /></div>
             <CardTitle className="text-xl">Ganti Password</CardTitle>
